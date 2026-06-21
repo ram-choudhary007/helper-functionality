@@ -1,1 +1,510 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>YAML to ENV Converter</title>
 
+    <script src="https://cdn.jsdelivr.net/npm/js-yaml@4/dist/js-yaml.min.js"></script>
+
+    <style>
+        :root {
+            --bg-main: #f5f7fa;
+            --bg-panel: #ffffff;
+            --bg-input: #ffffff;
+            --border-color: #dcdcdc;
+            --text-main: #333333;
+            --text-muted: #666666;
+            --accent: #28a745;
+            --accent-hover: #218838;
+            --nav-btn: #007bff;
+            --nav-btn-hover: #0056b3;
+            --warning-bg: #fff3cd;
+            --warning-border: #ffc107;
+            --danger: #dc3545;
+            --danger-hover: #bd2130;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: var(--bg-main);
+            color: var(--text-main);
+            padding: 20px;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .toolbar {
+            display: flex;
+            justify-content: center;
+            margin-bottom: 15px;
+        }
+
+        .convert-btn {
+            background: var(--accent);
+            color: #fff;
+            border: none;
+            padding: 10px 30px;
+            font-size: 14px;
+            font-weight: bold;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: background 0.15s ease;
+        }
+
+        .convert-btn:hover {
+            background: var(--accent-hover);
+        }
+
+        .container {
+            display: flex;
+            gap: 20px;
+            flex: 1;
+            height: calc(100vh - 75px);
+            overflow: hidden;
+        }
+
+        .panel {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background: var(--bg-panel);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            overflow: hidden;
+        }
+
+        .panel-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 15px;
+            background: #ffffff;
+            border-bottom: 1px solid var(--border-color);
+            font-weight: bold;
+        }
+
+        .copy-btn {
+            background: var(--nav-btn);
+            color: #fff;
+            border: none;
+            padding: 6px 14px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 13px;
+        }
+
+        .copy-btn:hover {
+            background: var(--nav-btn-hover);
+        }
+
+        .editor-container {
+            position: relative;
+            flex: 1;
+            width: 100%;
+            overflow: hidden;
+        }
+
+        .backdrop, textarea {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            padding: 15px;
+            font-family: Consolas, Monaco, monospace;
+            font-size: 14px;
+            line-height: 1.5;
+            border: none;
+            outline: none;
+            white-space: pre;
+            overflow-wrap: normal;
+            overflow: auto;
+        }
+
+        textarea {
+            background: transparent;
+            color: var(--text-main);
+            resize: none;
+            z-index: 2;
+        }
+
+        .backdrop {
+            color: transparent;
+            background: var(--bg-input);
+            z-index: 1;
+            pointer-events: none;
+        }
+
+        .highlight-mark {
+            background-color: var(--warning-bg);
+            border-bottom: 2px dashed var(--warning-border);
+            color: transparent;
+        }
+
+        #envOutput {
+            background: #fafafa;
+        }
+
+        .sidebar {
+            width: 250px;
+            background: var(--bg-panel);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            display: none;
+            flex-direction: column;
+        }
+
+        .sidebar-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 10px;
+            list-style: none;
+        }
+
+        .sidebar-item {
+            padding: 10px;
+            background: #fdfdfe;
+            border: 1px solid var(--border-color);
+            border-left: 4px solid var(--warning-border);
+            margin-bottom: 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            cursor: pointer;
+            transition: background 0.15s;
+        }
+
+        .sidebar-item:hover {
+            background: #f1f3f5;
+        }
+
+        .sidebar-item .key-name {
+            font-family: monospace;
+            font-weight: bold;
+            color: #b11d11;
+            word-break: break-all;
+        }
+
+        .sidebar-item .details {
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-top: 4px;
+        }
+
+        @media (max-width: 992px) {
+            .container {
+                flex-direction: column;
+                overflow-y: auto;
+                height: auto;
+            }
+            .panel {
+                height: 380px;
+            }
+            .sidebar {
+                width: 100%;
+                height: 180px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="toolbar">
+    <button class="convert-btn" onclick="handleConvertClick()">
+        Convert
+    </button>
+</div>
+
+<div class="container">
+
+    <div class="panel">
+        <div class="panel-header">YAML Input</div>
+        <div class="editor-container">
+            <div id="yamlBackdrop" class="backdrop"></div>
+            <textarea id="yamlInput" placeholder="Paste your YAML content here..." oninput="handleInputScroll(); analyzeDuplicates();" onscroll="handleInputScroll()"></textarea>
+        </div>
+    </div>
+
+    <div class="sidebar" id="duplicateSidebar">
+        <div class="panel-header">Duplicate Keys Panel</div>
+        <ul id="duplicateList" class="sidebar-list"></ul>
+    </div>
+
+    <div class="panel">
+        <div class="panel-header">
+            <span>.env Output</span>
+            <button class="copy-btn" onclick="copyEnvContent()">Copy</button>
+        </div>
+        <div class="editor-container">
+            <textarea id="envOutput" readonly placeholder="Generated .env content will appear here..."></textarea>
+        </div>
+    </div>
+
+</div>
+
+<script>
+    const yamlInput = document.getElementById('yamlInput');
+    const yamlBackdrop = document.getElementById('yamlBackdrop');
+    const duplicateSidebar = document.getElementById('duplicateSidebar');
+    const duplicateList = document.getElementById('duplicateList');
+    const envOutput = document.getElementById('envOutput');
+
+    let duplicateRegistry = [];
+
+    function handleInputScroll() {
+        yamlBackdrop.scrollTop = yamlInput.scrollTop;
+        yamlBackdrop.scrollLeft = yamlInput.scrollLeft;
+    }
+
+    function getCleanDataScopeLines(lines) {
+        let inDataScope = false;
+        let dataIndent = -1;
+        return lines.map((line) => {
+            const trimmed = line.trim();
+            if (trimmed === '' || trimmed.startsWith('#')) {
+                return { line, isData: inDataScope };
+            }
+            const indent = line.match(/^(\s*)/)[1].length;
+            
+            if (trimmed.startsWith('data:')) {
+                inDataScope = true;
+                dataIndent = indent;
+                return { line, isData: false };
+            }
+            
+            if (inDataScope && indent <= dataIndent && trimmed !== '') {
+                inDataScope = false;
+            }
+            
+            return { line, isData: inDataScope };
+        });
+    }
+
+    function analyzeDuplicates() {
+        const text = yamlInput.value;
+        const lines = text.split('\n');
+        const scopedLines = getCleanDataScopeLines(lines);
+        
+        const trackedPaths = [];
+        duplicateRegistry = [];
+        
+        let pathStack = []; 
+        let backdropHtml = '';
+
+        scopedLines.forEach((item, index) => {
+            const line = item.line;
+            const trimmed = line.trim();
+            const indent = line.match(/^(\s*)/)[1].length;
+            
+            if (trimmed === '' || trimmed.startsWith('#') || !item.isData) {
+                backdropHtml += escapeHtml(line) + '\n';
+                return;
+            }
+
+            const keyMatch = line.match(/^\s*([A-Za-z0-9_\-\$]+)\s*:/);
+            if (keyMatch) {
+                const currentKey = keyMatch[1];
+                
+                while (pathStack.length > 0 && pathStack[pathStack.length - 1].indent >= indent) {
+                    pathStack.pop();
+                }
+                
+                const parentPrefix = pathStack.map(p => p.key).join('_');
+                const fullKeyPath = parentPrefix ? `${parentPrefix}_${currentKey}` : currentKey;
+                const envFormatKey = fullKeyPath.replace(/[^A-Za-z0-9_]/g, '_').toUpperCase();
+
+                pathStack.push({ key: currentKey, indent: indent });
+
+                const isDuplicate = trackedPaths.some(p => p.envKey === envFormatKey);
+                if (isDuplicate) {
+                    duplicateRegistry.push({ lineIndex: index, rawKey: currentKey, envKey: envFormatKey, text: line });
+                    backdropHtml += `<span class="highlight-mark">${escapeHtml(line)}</span>\n`;
+                    return;
+                } else {
+                    trackedPaths.push({ envKey: envFormatKey, lineIndex: index });
+                }
+            }
+            backdropHtml += escapeHtml(line) + '\n';
+        });
+
+        yamlBackdrop.innerHTML = backdropHtml;
+        renderSidebar();
+    }
+
+    function renderSidebar() {
+        if (duplicateRegistry.length === 0) {
+            duplicateSidebar.style.display = 'none';
+            duplicateList.innerHTML = '';
+            return;
+        }
+
+        duplicateSidebar.style.display = 'flex';
+        duplicateList.innerHTML = '';
+        
+        duplicateRegistry.forEach(item => {
+            const li = document.createElement('li');
+            li.className = 'sidebar-item';
+            li.innerHTML = `
+                <div class="key-name">${item.envKey}</div>
+                <div class="details">Line ${item.lineIndex + 1}: ${escapeHtml(item.text.trim())}</div>
+            `;
+            li.onclick = () => jumpToLine(item.lineIndex);
+            duplicateList.appendChild(li);
+        });
+    }
+
+    function jumpToLine(index) {
+        const lines = yamlInput.value.split('\n');
+        let characterOffset = 0;
+        for (let i = 0; i < index; i++) {
+            characterOffset += lines[i].length + 1;
+        }
+        yamlInput.focus();
+        yamlInput.setSelectionRange(characterOffset, characterOffset + lines[index].length);
+        const calcLineHeight = 21; 
+        yamlInput.scrollTop = index * calcLineHeight - (yamlInput.clientHeight / 3);
+        handleInputScroll();
+    }
+
+    function escapeHtml(text) {
+        return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function handleConvertClick() {
+        const text = yamlInput.value;
+        if (!text.trim()) {
+            alert('Please paste YAML content.');
+            return;
+        }
+
+        analyzeDuplicates();
+
+        if (duplicateRegistry.length > 0) {
+            const lines = yamlInput.value.split('\n');
+            const indicesToRemove = new Set(duplicateRegistry.map(item => item.lineIndex));
+            
+            const filteredLines = lines.filter((_, idx) => !indicesToRemove.has(idx));
+            yamlInput.value = filteredLines.join('\n');
+            
+            analyzeDuplicates();
+        }
+        
+        convertYamlToEnv();
+    }
+
+    function convertYamlToEnv() {
+        const text = yamlInput.value;
+        try {
+            jsyaml.load(text);
+            
+            const lines = text.split('\n');
+            const scopedLines = getCleanDataScopeLines(lines);
+            
+            let envOutputLines = [];
+            let pathStack = [];
+            let seenEnvKeys = new Set();
+            let hasBegunPrinting = false;
+
+            scopedLines.forEach((item) => {
+                const line = item.line;
+                const trimmed = line.trim();
+
+                if (!item.isData && !trimmed.startsWith('#') && !hasBegunPrinting) {
+                    if (trimmed === '') envOutputLines.push(''); 
+                    return;
+                }
+
+                if (trimmed.startsWith('#')) {
+                    if (item.isData || hasBegunPrinting) {
+                        envOutputLines.push(trimmed);
+                        hasBegunPrinting = true;
+                    }
+                    return;
+                }
+
+                if (trimmed === '') {
+                    if (hasBegunPrinting) envOutputLines.push('');
+                    return;
+                }
+
+                if (!item.isData) return;
+
+                const indent = line.match(/^(\s*)/)[1].length;
+                const keyValueMatch = line.match(/^\s*([A-Za-z0-9_\-\$]+)\s*:\s*(.*)$/);
+
+                if (keyValueMatch) {
+                    hasBegunPrinting = true;
+                    const currentKey = keyValueMatch[1];
+                    let rawValue = keyValueMatch[2].trim();
+
+                    if (rawValue.includes(' #')) {
+                        rawValue = rawValue.split(' #')[0].trim();
+                    }
+
+                    while (pathStack.length > 0 && pathStack[pathStack.length - 1].indent >= indent) {
+                        pathStack.pop();
+                    }
+
+                    const parentPrefix = pathStack.map(p => p.key).join('_');
+                    const fullKeyPath = parentPrefix ? `${parentPrefix}_${currentKey}` : currentKey;
+                    const envKey = fullKeyPath.replace(/[^A-Za-z0-9_]/g, '_').toUpperCase();
+
+                    if (rawValue === '' || rawValue.startsWith('#')) {
+                        pathStack.push({ key: currentKey, indent: indent });
+                    } else {
+                        if ((rawValue.startsWith('"') && rawValue.endsWith('"')) || 
+                            (rawValue.startsWith("'") && rawValue.endsWith("'"))) {
+                            rawValue = rawValue.slice(1, -1);
+                        }
+
+                        if (seenEnvKeys.has(envKey)) {
+                            envOutputLines.push(`# DUPLICATE VARIABLE\n${envKey}="${rawValue}"`);
+                        } else {
+                            envOutputLines.push(`${envKey}="${rawValue}"`);
+                            seenEnvKeys.add(envKey);
+                        }
+                    }
+                }
+            });
+
+            let finalResult = envOutputLines.join('\n').trimStart();
+            envOutput.value = finalResult;
+
+        } catch (error) {
+            alert('YAML Parse Error:\n' + error.message);
+        }
+    }
+
+    function copyEnvContent() {
+        if (!envOutput.value.trim()) {
+            alert('Nothing to copy.');
+            return;
+        }
+        navigator.clipboard.writeText(envOutput.value)
+            .then(() => {
+                const btn = document.querySelector('.copy-btn');
+                const originalText = btn.innerText;
+                btn.innerText = 'Copied!';
+                btn.style.background = '#28a745';
+                setTimeout(() => {
+                    btn.innerText = originalText;
+                    btn.style.background = '#007bff';
+                }, 1500);
+            })
+            .catch(err => {
+                alert('Copy failed: ' + err);
+            });
+    }
+</script>
+
+</body>
+</html>
