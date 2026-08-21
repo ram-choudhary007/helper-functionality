@@ -466,10 +466,21 @@
                             rawValue = rawValue.slice(1, -1);
                         }
 
+                        // Check if value is JSON array or object - don't wrap in quotes
+                        const isJsonArrayOrObject = rawValue.startsWith('[') || rawValue.startsWith('{');
+                        
                         if (seenEnvKeys.has(envKey)) {
-                            envOutputLines.push(`# DUPLICATE VARIABLE\n${envKey}="${rawValue}"`);
+                            if (isJsonArrayOrObject) {
+                                envOutputLines.push(`# DUPLICATE VARIABLE\n${envKey}=${rawValue}`);
+                            } else {
+                                envOutputLines.push(`# DUPLICATE VARIABLE\n${envKey}="${rawValue}"`);
+                            }
                         } else {
-                            envOutputLines.push(`${envKey}="${rawValue}"`);
+                            if (isJsonArrayOrObject) {
+                                envOutputLines.push(`${envKey}=${rawValue}`);
+                            } else {
+                                envOutputLines.push(`${envKey}="${rawValue}"`);
+                            }
                             seenEnvKeys.add(envKey);
                         }
                     }
